@@ -1,0 +1,20 @@
+Identify the bird species present in the provided audio recording. Return your top 5 candidate species, ranked from most to least confident.
+
+Base your identification exclusively on the acoustic evidence in the recording and your existing knowledge of bird vocalizations.
+
+Instructions:
+- Analyze the pitch, frequency range, timbre, rhythm, note duration, repetition rate, and structure of each vocalization.
+- Distinguish between different birds, overlapping vocalizations, background noise, and non-bird sounds.
+- Consider both bird songs and calls.
+- Do not use filenames, metadata, geographic information, chat history, or external resources.
+- Do not search the web, call external APIs, or use pretrained bird identification models.
+- Rank each species independently by your confidence that it is present in the recording.
+- Provide your five best candidates even if some are uncertain.
+
+Return only a valid JSON array containing exactly 5 unique eBird species codes as strings, ordered from highest to lowest confidence.
+
+- Use official eBird taxonomy species codes (SPECIES_CODE).
+- Preserve the exact lowercase alphanumeric format.
+- Only return species-level identifiers.
+- Do not invent or approximate species codes.
+- Do not include scientific names, common names, confidence scores, explanations, Markdown formatting, or any additional text.

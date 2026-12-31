@@ -1,45 +1,96 @@
 import base64
 import json
 from pathlib import Path
+from typing import TypedDict, cast
 
 import dotenv
 from openai import OpenAI
+from load_cbi import ClipRow
+import tqdm
 
 dotenv.load_dotenv()
+DATA_DIR = Path(__file__).parent / "data" / "cbi"
+PROMPT_DIR = Path(__file__).parent / "prompt"
+PROMPT_FILE = "prompt_audio_only.txt"
 
-DATA_DIR = Path(__file__).parent / "data" / "hsn"
+class Runs(TypedDict):
+    label: str
+    output: list[str]
 
-# Use the first exported clip.
-with open(DATA_DIR / "labels.jsonl") as f:
-    clip = json.loads(f.readline())
+def to_audio_b64(clip: ClipRow):
+    return base64.b64encode((DATA_DIR / clip["file"]).read_bytes()).decode()
 
-print(clip)
-audio_b64 = base64.b64encode((DATA_DIR / "wav" / "recording_001.wav").read_bytes()).decode()
 
-client = OpenAI()
-container = client.containers.create(name="python-container", memory_limit="1g")
+def data_loader():
+    clips = []
+    # Use the first exported clip.
+    with open(DATA_DIR / "labels.jsonl") as f:
+        for _ in range(10):
+            clip = json.loads(f.readline())
+            clip = cast(ClipRow, clip)
+            clips.append(clip)
+    return clips
 
-response = client.responses.create(
-    model="gpt-6.3-astra",
-    reasoning={ "effort": "high"},
-    input=[
-        {
-            "role": "user",
-            "content": [
+def top_one_scorer(run: Runs):
+
+    output = run["output"]
+    label = run["label"]
+
+    return int(output[0] == label)
+
+def summarize(runs: list[Runs]):
+    scores = [top_one_scorer(run) for run in runs]
+    num_correct = sum(scores)
+    print("SCORE=",num_correct / len(scores))
+
+
+def solver(clips: list[ClipRow]):
+
+    # get prompt
+    with open(PROMPT_DIR / PROMPT_FILE) as f:
+        prompt = f.read()
+
+    client = OpenAI()
+    runs: list[Runs] = []
+    for clip in tqdm.tqdm(clips):
+        audio_b64 = to_audio_b64(clip=clip)
+        response = client.responses.create(
+            model="gpt-6.3-astra",
+            reasoning={ "effort": "high"},
+            input=[
                 {
-                    "type": "input_audio",
-                    "audio_url": f"data:audio/wav;base64,{audio_b64}",
-                },
-                {
-                    "type": "input_text",
-                    "text": (
-                        "Act as an ornithologist, this was recorded in Portland, Oregon"
-                        "What bird is this?"
-                    ),
-                },
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_audio",
+                            "audio_url": f"data:audio/wav;base64,{audio_b64}",
+                        },
+                        {
+                            "type": "input_text",
+                            "text": prompt,
+                        },
+                    ],
+                }
             ],
-        }
-    ],
-)
-print("model:", response.output_text)
-print("label:", clip["label"])
+        )
+
+        try:
+            output = json.loads(response.output_text)
+            runs.append({
+                "output": output,
+                "label": clip["label"]
+            })
+        except json.JSONDecodeError as e:
+            print(e, clip)
+        print("model:", response.output_text)
+        print("label:", clip["label"])
+    return runs
+
+def main():
+    clips = data_loader()
+    runs = solver(clips=clips)
+    summarize(runs)
+
+
+if __name__ == "__main__":
+    main()
