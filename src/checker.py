@@ -11,5 +11,3 @@ def check_valid_output(output) -> TypeGuard[list[str]]:
         and len(output) == 5
         and all(isinstance(x, str) for x in output)
     )
-
-

@@ -1,22 +1,23 @@
 import argparse
 import base64
+import datetime
 import json
 from itertools import islice
 from pathlib import Path
-import datetime
 
 import dotenv
 import openai
 import tqdm
 
-from .cbi_eval import Runs, summarize
 from .checker import check_valid_output
 from .load_cbi import OUT_DIR, ClipRow
+from .scorers import Runs, summarize
 
 BATCH_ENDPOINT = "/v1/responses"
 PROMPT_FILE = Path(__file__).resolve().parents[1] / "prompt" / "prompt_audio_only.txt"
 PROMPT = PROMPT_FILE.read_text(encoding="utf-8")
 MAX_BATCH_SIZE = 151
+MAX_DATASET_SIZE = 3620
 
 def create_request(clip: ClipRow) -> str:
     """Return one Batch API JSONL record without the trailing newline."""
@@ -40,21 +41,23 @@ def create_request(clip: ClipRow) -> str:
     )
 
 
-def batch_evaluate(num_clips: int = 10) -> None:
-    """Submit clips in batches of at most MAX_BATCH_SIZE and return the batch IDs.
+def batch_evaluate(num_clips: int = 10, start_idx: int = 0) -> None:
+    """Submit clips in batches of at most MAX_BATCH_SIZE.
 
-    Submits fewer than num_clips if labels.jsonl has fewer. The last batch holds
-    whatever is left over, so it may be smaller than the others.
+    Submits num_clips clips from labels.jsonl, skipping the first start_idx lines.
+    Raises ValueError if there aren't enough.
 
     Each ID is appended to batch_ids.txt as soon as its batch is created. Any error
     is raised and stops the submission, leaving the earlier IDs in the file.
     """
     date = datetime.datetime.now()
+    if MAX_DATASET_SIZE < start_idx + num_clips:
+        raise ValueError(
+            f"num_clips exceeded {MAX_DATASET_SIZE}: {num_clips} requested from index {start_idx}"
+        )
     # read the clips
     with open(OUT_DIR / "labels.jsonl") as f:
-        clips = [json.loads(line) for line in islice(f, num_clips)]
-    if len(clips) < num_clips:
-        raise ValueError("num_clips exceeded")
+        clips = [json.loads(line) for line in islice(f, start_idx, start_idx + num_clips)]
 
     client = openai.OpenAI()
     # Build and upload one batch at a time so only one is held in memory.
@@ -140,6 +143,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--num-clips", type=int, default=50, help="clips to submit (default: 50)"
     )
+    parser.add_argument(
+        "--start-idx",
+        type=int,
+        default=0,
+        help="line of labels.jsonl to start from, counting from 0 (default: 0)",
+    )
     return parser.parse_args()
 
 
@@ -148,7 +157,7 @@ def main() -> None:
     dotenv.load_dotenv()
 
     if args.load is None:
-        batch_evaluate(num_clips=args.num_clips)
+        batch_evaluate(num_clips=args.num_clips, start_idx=args.start_idx)
         return
 
     # split() ignores blank lines and trailing newlines
