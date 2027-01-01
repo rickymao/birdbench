@@ -6,7 +6,7 @@ from datasets import Audio, Dataset, load_dataset
 from dotenv import load_dotenv
 from tqdm import tqdm
 
-OUT_DIR = Path(__file__).parent / "data" / "cbi"
+OUT_DIR = Path(__file__).resolve().parents[1] / "data" / "cbi"
 WAV_DIR = OUT_DIR / "wav"
 
 class AudioFile(TypedDict):
@@ -30,7 +30,7 @@ class ClipRow(TypedDict):
     label: str  # eBird species code, e.g. "aldfly"
 
 
-def load_clips() -> Dataset:
+def load_clips(shuffle: bool = True, seed: int | None = None) -> Dataset:
     """Return the CBI test split: the same 3,620 clips BEANS-Zero uses."""
     clips = cast(
         Dataset,
@@ -43,16 +43,16 @@ def load_clips() -> Dataset:
             verification_mode="no_checks",
         ),
     )
-
     # The audio is already stored as WAV files, so keep the original bytes.
-    return clips.select_columns(["path", "label"]).cast_column(
-        "path", Audio(decode=False)
-    )
+    ret = clips.select_columns(["path", "label"]).cast_column("path", Audio(decode=False))
+    if shuffle:
+        ret = ret.shuffle(seed=seed)
+    return ret
 
 
-def main() -> None:
+def main(seed: int = 42) -> None:
     load_dotenv()
-    clips = load_clips()
+    clips = load_clips(shuffle=True, seed=seed)
     WAV_DIR.mkdir(parents=True, exist_ok=True)
 
     with open(OUT_DIR / "labels.jsonl", "w") as f:

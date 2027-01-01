@@ -5,12 +5,12 @@ from typing import TypedDict, cast
 
 import dotenv
 from openai import OpenAI
-from load_cbi import ClipRow
+from src.load_cbi import ClipRow
 import tqdm
 
 dotenv.load_dotenv()
-DATA_DIR = Path(__file__).parent / "data" / "cbi"
-PROMPT_DIR = Path(__file__).parent / "prompt"
+DATA_DIR = Path(__file__).parents[1] / "data" / "cbi"
+PROMPT_DIR = Path(__file__).parents[1] / "prompt"
 PROMPT_FILE = "prompt_audio_only.txt"
 
 class Runs(TypedDict):
@@ -19,7 +19,6 @@ class Runs(TypedDict):
 
 def to_audio_b64(clip: ClipRow):
     return base64.b64encode((DATA_DIR / clip["file"]).read_bytes()).decode()
-
 
 def data_loader():
     clips = []
