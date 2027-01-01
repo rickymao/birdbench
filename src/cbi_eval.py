@@ -15,7 +15,8 @@ PROMPT_FILE = "prompt_audio_only.txt"
 
 class Runs(TypedDict):
     label: str
-    output: list[str]
+    output: list[str] | None
+    error: bool
 
 def to_audio_b64(clip: ClipRow):
     return base64.b64encode((DATA_DIR / clip["file"]).read_bytes()).decode()
@@ -30,17 +31,15 @@ def data_loader():
             clips.append(clip)
     return clips
 
-def top_one_scorer(run: Runs):
-
-    output = run["output"]
-    label = run["label"]
-
+def top_one_scorer(output: list[str], label: str):
     return int(output[0] == label)
 
 def summarize(runs: list[Runs]):
-    scores = [top_one_scorer(run) for run in runs]
+    errors = [run for run in runs if run["output"] is None or run["error"] is True]
+    scores = [top_one_scorer(run["output"], run["label"]) for run in runs if run["error"] is False and run["output"]]
     num_correct = sum(scores)
-    print("SCORE=",num_correct / len(scores))
+    print(f"SCORE={num_correct / len(scores):.3f}")
+    print(f"ERROR_COUNT={len(errors)}, ERROR_RATE={len(errors) / len(runs):.3f}", )
 
 
 def solver(clips: list[ClipRow]):
@@ -77,7 +76,8 @@ def solver(clips: list[ClipRow]):
             output = json.loads(response.output_text)
             runs.append({
                 "output": output,
-                "label": clip["label"]
+                "label": clip["label"],
+                "error": False
             })
         except json.JSONDecodeError as e:
             print(e, clip)
