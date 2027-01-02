@@ -15,7 +15,8 @@ Create a `.env` file in the project root:
 
 ```sh
 HF_TOKEN=...        # Hugging Face: higher rate limits and faster downloads
-OPENAI_API_KEY=...  # needed for cbi_eval.py
+OPENAI_API_KEY=...  # needed for the OpenAI evals
+GEMINI_API_KEY=...  # needed for the Gemini eval
 ```
 
 Don't commit `.env`.
@@ -23,13 +24,13 @@ Don't commit `.env`.
 ## Get the data
 
 ```sh
-uv run python load_cbi.py
-uv run python load_hsn.py
+uv run python -m scripts.load_cbi
+uv run python -m scripts.load_hsn
 ```
 
 | | CBI | HSN |
 |---|---|---|
-| Script | `load_cbi.py` | `load_hsn.py` |
+| Script | `scripts/load_cbi.py` | `scripts/load_hsn.py` |
 | Source | [beans_cbi](https://huggingface.co/datasets/DBD-research-group/beans_cbi), test split | [BirdSet](https://huggingface.co/datasets/DBD-research-group/BirdSet), `HSN_scape` / `test_5s` |
 | Recordings | Individual birds, from xeno-canto | Soundscapes from the Sierra Nevada, California, July 2015 |
 | Clips | 3,620 | 4,551 |
@@ -73,17 +74,31 @@ HSN clips also have a location and time:
 
 `lat` and `long` are the general study area, so they are the same for every clip.
 
-## Ask a model
+## Evaluate a model
+
+Run everything from the project root with `-m`, so that `src` can be imported.
+
+| Command | What it does |
+|---|---|
+| `uv run python -m scripts.openai_focal_batch_eval` | Submits CBI clips to the OpenAI Batch API |
+| `uv run python -m scripts.gemini_focal_batch_eval --submit` | Submits CBI clips to the Gemini Batch API (`--dry-run` builds the batch without uploading) |
+| `uv run python -m scripts.baseline_focal_eval` | Runs the BirdNET baseline locally on the first 905 CBI clips |
+
+The OpenAI and Gemini commands make paid API calls. Both batch scripts accept
+`--num-clips` and `--start-idx`.
+
+Score finished OpenAI batches with:
 
 ```sh
-uv run python cbi_eval.py
+uv run python -m scripts.openai_focal_batch_eval --load data/cbi/batch_ids.txt
 ```
 
-This makes a paid OpenAI API call. It is an early experiment, not a full
-benchmark: it sends one hard-coded recording, `data/hsn/wav/recording_001.wav`,
-which the export scripts don't create. The label it prints belongs to the first
-HSN clip, not to that recording. It doesn't use the CBI clips or calculate a
-score yet.
+OpenAI scores are written to `scores/`. The baseline prints its scores, and needs
+`data/scientific_name_to_ebird_code.csv`, which this creates:
+
+```sh
+uv run python -m scripts.name_map
+```
 
 ## Notes for scoring
 

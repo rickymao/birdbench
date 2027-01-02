@@ -1,42 +1,27 @@
 import argparse
-import base64
 import datetime
 import json
-from itertools import islice
 from pathlib import Path
 
 import dotenv
 import openai
 import tqdm
 
-from .checker import check_valid_output
-from .load_cbi import OUT_DIR, ClipRow
-from .scorers import Run, summarize
+from src.scorers import Run, summarize
+from src.utils import CBI_DIR, ClipRow, openai_request_body, parse_run, read_clips
 
 BATCH_ENDPOINT = "/v1/responses"
-PROMPT_FILE = Path(__file__).resolve().parents[1] / "prompt" / "prompt_audio_only.txt"
-PROMPT = PROMPT_FILE.read_text(encoding="utf-8")
 MAX_BATCH_SIZE = 151
-MAX_DATASET_SIZE = 3620
+
 
 def create_request(clip: ClipRow) -> str:
     """Return one Batch API JSONL record without the trailing newline."""
-    wav = (OUT_DIR / clip["file"]).read_bytes()
-    audio_b64 = base64.b64encode(wav).decode()
-    content = [
-        {"type": "input_audio", "audio_url": f"data:audio/wav;base64,{audio_b64}"},
-        {"type": "input_text", "text": PROMPT},
-    ]
     return json.dumps(
         {
             "custom_id": clip["file"],
             "method": "POST",
             "url": BATCH_ENDPOINT,
-            "body": {
-                "model": "gpt-6.3-astra",
-                "reasoning": {"effort": "high"},
-                "input": [{"role": "user", "content": content}],
-            },
+            "body": openai_request_body(clip),
         }
     )
 
@@ -51,13 +36,7 @@ def batch_evaluate(num_clips: int = 10, start_idx: int = 0) -> None:
     is raised and stops the submission, leaving the earlier IDs in the file.
     """
     date = datetime.datetime.now()
-    if MAX_DATASET_SIZE < start_idx + num_clips:
-        raise ValueError(
-            f"num_clips exceeded {MAX_DATASET_SIZE}: {num_clips} requested from index {start_idx}"
-        )
-    # read the clips
-    with open(OUT_DIR / "labels.jsonl") as f:
-        clips = [json.loads(line) for line in islice(f, start_idx, start_idx + num_clips)]
+    clips = read_clips(num_clips, start_idx)
 
     client = openai.OpenAI()
     # Build and upload one batch at a time so only one is held in memory.
@@ -69,7 +48,7 @@ def batch_evaluate(num_clips: int = 10, start_idx: int = 0) -> None:
             input_file_id=batch_file.id, endpoint=BATCH_ENDPOINT, completion_window="24h"
         )
         # Save right away so the ID isn't lost if a later batch fails.
-        with open(OUT_DIR / "batch_ids.txt", "a") as f:
+        with open(CBI_DIR / "batch_ids.txt", "a") as f:
             f.write(batch.id + "\n")
         print(f"BATCH_ID={batch.id}")
 
@@ -94,9 +73,7 @@ def load_batch(batch_ids: list[str]) -> list[Run]:
     client = openai.OpenAI()
 
     # get id to label mapping
-    with open(OUT_DIR / "labels.jsonl") as f:
-        clips = [json.loads(line) for line in f]
-        labels = {clip["file"]: clip["label"] for clip in clips}
+    labels = {clip["file"]: clip["label"] for clip in read_clips()}
 
     runs: list[Run] = []
     for batch_id in batch_ids:
@@ -120,15 +97,7 @@ def load_batch(batch_ids: list[str]) -> list[Run]:
             result = json.loads(line)
             file = result["custom_id"]
             text = get_output_text(result["response"]["body"])
-            try:
-                output = json.loads(text)
-            except json.JSONDecodeError:
-                output = None
-            if check_valid_output(output=output):
-                runs.append({"output": output, "label": labels[file], "error": False})
-            else:
-                print(f"unexpected output: {text!r}")
-                runs.append({"output": output, "label": labels[file], "error": True})
+            runs.append(parse_run(text, labels[file]))
     return runs
 
 

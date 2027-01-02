@@ -8,7 +8,7 @@ import soundfile as sf
 from datasets import ClassLabel, Dataset, load_dataset
 from tqdm import tqdm
 
-OUT_DIR = Path(__file__).parent / "data" / "hsn"
+OUT_DIR = Path(__file__).resolve().parents[1] / "data" / "hsn"
 WAV_DIR = OUT_DIR / "wav"
 
 

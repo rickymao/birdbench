@@ -14,7 +14,11 @@ class ValidRun(TypedDict):
 
 
 def check_valid_run(run: Run) -> TypeGuard[ValidRun]:
-
+    """
+    Check if a run is valid or in other words:
+    1. the output key is not None
+    2. error is false
+    """
     return (run["output"] is not None and not run["error"])
 
     

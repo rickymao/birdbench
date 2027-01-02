@@ -1,12 +1,12 @@
 import json
-from itertools import islice
 
 import birdnet
 import pandas as pd
 import tqdm
 from birdnet.utils.local_data import get_birdnet_app_data_folder
 
-from src.load_cbi import OUT_DIR
+from src.scorers import SCORE_DIR
+from src.utils import CBI_DIR, get_date, read_clips
 
 if __name__ == "__main__":
     name_to_ebird = pd.read_csv(
@@ -16,6 +16,7 @@ if __name__ == "__main__":
     top_one_score = 0
     top_five_score = 0
     errors = 0
+    score_file = f"baseline-scores-{get_date()}.json"
 
     # Build the birds-only list
     folder = get_birdnet_app_data_folder()
@@ -24,11 +25,10 @@ if __name__ == "__main__":
     labels = labels[labels["taxon_group"] == "Aves"]
     birds = (labels["scientific_name"] + "_" + labels["common_name"]).tolist()
     # load clips
-    with open(OUT_DIR / "labels.jsonl") as f:
-        clips = [json.loads(line) for line in islice(f, 905)]
+    clips = read_clips(905)
 
     result = model.predict(
-        [OUT_DIR / clip["file"] for clip in clips],
+        [CBI_DIR / clip["file"] for clip in clips],
         device="GPU",
         top_k=5,
         default_confidence_threshold=None,
@@ -55,8 +55,8 @@ if __name__ == "__main__":
     for clip in tqdm.tqdm(clips):
         file = clip["file"]
         label = clip["label"]
-        name = top_one.get(str(OUT_DIR / file))
-        top_five_guesses = top_five.get(str(OUT_DIR / file))
+        name = top_one.get(str(CBI_DIR / file))
+        top_five_guesses = top_five.get(str(CBI_DIR / file))
         if name is None or top_five_guesses is None:
             raise ValueError("a sample has no output from model")
         top_one_code = name_to_ebird.get(name.split("_")[0])
@@ -64,6 +64,15 @@ if __name__ == "__main__":
         top_five_score += int(label in top_five_guesses)
         if top_one_code == None:
             errors += 1
+    top_one_score = top_one_score / len(clips)
+    top_five_score = top_five_score / len(clips)
+    print(f"TOP_1={top_one_score:.3f} | ERROR_COUNT={errors}")
+    print(f"TOP_5={top_five_score:.3f} | ERROR_COUNT={errors}")
 
-    print(f"TOP_1={top_one_score / len(clips)} | ERROR_COUNT={errors}")
-    print(f"TOP_5={top_five_score / len(clips)} | ERROR_COUNT={errors}")
+    # write score to scores
+    with open(SCORE_DIR / score_file, "w") as f:
+        scores = {
+            "top_1": top_one_score,
+            "top_5": top_five_score,
+        }
+        f.write(json.dumps(scores))
