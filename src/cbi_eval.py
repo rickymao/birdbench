@@ -8,7 +8,7 @@ import tqdm
 from openai import OpenAI
 
 from src.load_cbi import ClipRow
-from src.scorers import Runs, summarize
+from src.scorers import Run, summarize
 
 dotenv.load_dotenv()
 DATA_DIR = Path(__file__).parents[1] / "data" / "cbi"
@@ -36,7 +36,7 @@ def solver(clips: list[ClipRow]):
         prompt = f.read()
 
     client = OpenAI()
-    runs: list[Runs] = []
+    runs: list[Run] = []
     for clip in tqdm.tqdm(clips):
         audio_b64 = to_audio_b64(clip=clip)
         response = client.responses.create(

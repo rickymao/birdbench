@@ -11,7 +11,7 @@ import tqdm
 
 from .checker import check_valid_output
 from .load_cbi import OUT_DIR, ClipRow
-from .scorers import Runs, summarize
+from .scorers import Run, summarize
 
 BATCH_ENDPOINT = "/v1/responses"
 PROMPT_FILE = Path(__file__).resolve().parents[1] / "prompt" / "prompt_audio_only.txt"
@@ -85,7 +85,7 @@ def get_output_text(body: dict) -> str:
     )
 
 
-def load_batch(batch_ids: list[str]) -> list[Runs]:
+def load_batch(batch_ids: list[str]) -> list[Run]:
     """Download the batches' results and pair each one with its label.
 
     Runs from all batches are concatenated into one list. Batches without
@@ -98,7 +98,7 @@ def load_batch(batch_ids: list[str]) -> list[Runs]:
         clips = [json.loads(line) for line in f]
         labels = {clip["file"]: clip["label"] for clip in clips}
 
-    runs: list[Runs] = []
+    runs: list[Run] = []
     for batch_id in batch_ids:
         batch = client.batches.retrieve(batch_id)
         print(f"{batch_id} status:", batch.status)
